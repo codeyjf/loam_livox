@@ -36,6 +36,7 @@
 
 #include "laser_mapping.hpp"
 
+
 int main( int argc, char **argv )
 {
     ros::init( argc, argv, "laserMapping" );

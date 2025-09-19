@@ -65,6 +65,8 @@ using namespace Common_tools;
 class Laser_feature
 {
   public:
+    ofstream index_sysTime_bagTime;
+    int Lidar_index;
     const double m_para_scanPeriod = 0.1;
 
     int m_if_pub_debug_feature = 1;
@@ -170,11 +172,12 @@ class Laser_feature
         m_map_pointcloud_surface_vec_vec.resize(m_maximum_input_lidar_pointcloud);
         m_map_pointcloud_corner_vec_vec.resize(m_maximum_input_lidar_pointcloud);
 
-        for(int i = 0 ; i< m_maximum_input_lidar_pointcloud; i++)
+        std::cout<<"goto init subscriber"<<std::endl;
+        for(int i = 0 ; i< m_maximum_input_lidar_pointcloud; i++)//根据安装的雷达数量进行订阅  默认是3个雷达
         {
-            m_input_lidar_topic_name_vec.push_back(string("laser_points_").append(std::to_string(i)));
+            m_input_lidar_topic_name_vec.push_back(string("laser_points_").append(std::to_string(i)));//依次订阅"/laser_points_0"、"/laser_points_1"、"/laser_points_2"
             m_sub_input_laser_cloud_vec.push_back( nh.subscribe<sensor_msgs::PointCloud2>( m_input_lidar_topic_name_vec.back(), 10000, boost::bind( &Laser_feature::laserCloudHandler, this, _1,  m_input_lidar_topic_name_vec.back()) ) );
-            m_map_pointcloud_full_vec_vec[i].resize(m_piecewise_number);
+            m_map_pointcloud_full_vec_vec[i].resize(m_piecewise_number);//每一个雷达的默认m_piecewise_number是3
             m_map_pointcloud_surface_vec_vec[i].resize(m_piecewise_number);
             m_map_pointcloud_corner_vec_vec[i].resize(m_piecewise_number);
         }
@@ -202,10 +205,14 @@ class Laser_feature
         return 0;
     }
 
-    ~Laser_feature(){};
+    ~Laser_feature(){
+        index_sysTime_bagTime.close();
+    };
     Laser_feature()
     {
         init_ros_env();
+        Lidar_index = 0;
+        index_sysTime_bagTime.open("/home/yjf/01Project/Compare/LOAM-Livox_ws/index_sysTime_bagTime.txt", std::ios::trunc);
     };
 
     template <typename PointT>
@@ -239,7 +246,7 @@ class Laser_feature
         cloud_out.is_dense = true;
     }
 
-    void laserCloudHandler( const sensor_msgs::PointCloud2ConstPtr &laserCloudMsg, const std::string & topic_name )
+    void laserCloudHandler( const sensor_msgs::PointCloud2ConstPtr &laserCloudMsg, const std::string & topic_name )//topic_name是雷达名字
     {
         std::unique_lock<std::mutex> lock(m_mutex_lock_handler);
         int current_lidar_index = 0;
@@ -252,6 +259,7 @@ class Laser_feature
             }
         }
         assert(current_lidar_index < m_maximum_input_lidar_pointcloud);
+        //以上确保收到的消息是订阅的雷达消息，并获得该雷达的索引
         // std::cout <<"Time: " << laserCloudMsg->header.stamp.toSec() << ", name = " << topic_name << ", idx= " << current_lidar_index << std::endl;
 
         std::vector<pcl::PointCloud<PointType>> laserCloudScans( m_laser_scan_number );
@@ -302,7 +310,7 @@ class Laser_feature
                 *    Feature extraction for livox lidar     *
                 ********************************************/
 
-                int piece_wise = m_piecewise_number;
+                int piece_wise = m_piecewise_number;//默认是3
                 if(m_if_motion_deblur)
                 {
                     piece_wise = 1;
@@ -335,11 +343,16 @@ class Laser_feature
                 }
 
                 //if(1)
-
+                //下面代码是将点云分发出去，分成三段点云，所以他们的时间就是不一样的
+                ros::Duration                      gap=ros::Duration(1e-6);
+                ros::Time                       current_time = laserCloudMsg->header.stamp - gap;
                 for ( int i = 0; i < piece_wise; i++ )
                 {
 
-                    ros::Time                       current_time = ros::Time::now();
+                    // ros::Time                       current_time = ros::Time::now();
+                    current_time += gap;//每一段点云时间相差1微秒
+                    // ros::Time                       ros_time = laserCloudMsg->header.stamp; // [新增] 使用输入消息的原始时间戳codeyjf 改完会报错
+                    // std::cout<<"current_time: "<< current_time <<", current_time2: "<< current_time2 <<std::endl;
                     pcl::PointCloud<PointType>::Ptr livox_corners( new pcl::PointCloud<PointType>() ),
                         livox_surface( new pcl::PointCloud<PointType>() ),
                         livox_full( new pcl::PointCloud<PointType>() );
@@ -366,20 +379,24 @@ class Laser_feature
 
                     pcl::toROSMsg( *livox_full, temp_out_msg );
                     temp_out_msg.header.stamp = current_time;
+                    // temp_out_msg.header.stamp = laserCloudMsg->header.stamp;
                     temp_out_msg.header.frame_id = "camera_init";
                     m_pub_pc_livox_full.publish( temp_out_msg );
+
 
                     m_voxel_filter_for_surface.setInputCloud( livox_surface );
                     m_voxel_filter_for_surface.filter( *livox_surface );
                     pcl::toROSMsg( *livox_surface, temp_out_msg );
-                    temp_out_msg.header.stamp = current_time;
+                    temp_out_msg.header.stamp = current_time ;
+                    // temp_out_msg.header.stamp = laserCloudMsg->header.stamp;
                     temp_out_msg.header.frame_id = "camera_init";
                     m_pub_pc_livox_surface.publish( temp_out_msg );
 
                     m_voxel_filter_for_corner.setInputCloud( livox_corners );
                     m_voxel_filter_for_corner.filter( *livox_corners );
                     pcl::toROSMsg( *livox_corners, temp_out_msg );
-                    temp_out_msg.header.stamp = current_time;
+                    temp_out_msg.header.stamp = current_time ;
+                    // temp_out_msg.header.stamp = laserCloudMsg->header.stamp;
                     temp_out_msg.header.frame_id = "camera_init";
                     m_pub_pc_livox_corners.publish( temp_out_msg );
                     if ( m_odom_mode == 0 ) // odometry mode

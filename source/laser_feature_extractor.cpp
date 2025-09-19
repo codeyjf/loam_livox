@@ -39,6 +39,7 @@
 int main( int argc, char **argv )
 {
     ros::init( argc, argv, "scanRegistration" );
+    std::cout << "scanRegistration node started." << std::endl;
     Laser_feature laser_feature;
 
     ros::spin();

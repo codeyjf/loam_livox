@@ -124,6 +124,8 @@ class Point_cloud_registration;
 class Laser_mapping
 {
   public:
+    std::ofstream m_kitti_pose_file;
+    std::ofstream m_tum_pose_file;
     int m_current_frame_index = 0;
     int m_para_min_match_blur = 0.0;
     int m_para_max_match_blur = 0.3;
@@ -577,7 +579,8 @@ class Laser_mapping
 
     Laser_mapping()
     {
-
+        m_tum_pose_file.open( "/home/yjf/01Project/Compare/LOAM-Livox_ws/tum_poses.txt", std::ios::trunc );
+        m_kitti_pose_file.open( "/home/yjf/01Project/Compare/LOAM-Livox_ws/kitti_poses.txt", std::ios::trunc );
         m_laser_cloud_corner_last = pcl::PointCloud<PointType>::Ptr( new pcl::PointCloud<PointType>() );
         m_laser_cloud_surf_last = pcl::PointCloud<PointType>::Ptr( new pcl::PointCloud<PointType>() );
         m_laser_cloud_surround = pcl::PointCloud<PointType>::Ptr( new pcl::PointCloud<PointType>() );
@@ -628,7 +631,17 @@ class Laser_mapping
         screen_out << "Laser_mapping init OK" << endl;
     };
 
-    ~Laser_mapping(){};
+    ~Laser_mapping(){
+        // [新增代码] 在析构函数中确保文件被关闭
+        if (m_tum_pose_file.is_open())
+        {
+            m_tum_pose_file.close();
+        }
+        if (m_kitti_pose_file.is_open())
+        {
+            m_kitti_pose_file.close();
+        }        
+    };
 
     Data_pair *get_data_pair( const double &time_stamp )
     {
@@ -637,10 +650,12 @@ class Laser_mapping
         {
             Data_pair *date_pair_ptr = new Data_pair();
             m_map_data_pair.insert( std::make_pair( time_stamp, date_pair_ptr ) );
+            // cout<<"don't find existing data pair"<<endl;
             return date_pair_ptr;
         }
         else
         {
+            // cout<<"find existing data pair"<<endl;
             return it->second;
         }
     }
@@ -1335,12 +1350,13 @@ class Laser_mapping
         float min_t, max_t;
         find_min_max_intensity( current_laser_cloud_full.makeShared(), min_t, max_t );
 
-        double point_cloud_current_timestamp = min_t;
+        double point_cloud_current_timestamp = min_t;//原来是min_t
         if ( point_cloud_current_timestamp > m_lastest_pc_income_time )
         {
             m_lastest_pc_income_time = point_cloud_current_timestamp;
         }
         point_cloud_current_timestamp = m_lastest_pc_income_time;
+
         m_time_odom = m_last_time_stamp;
         m_minimum_pt_time_stamp = m_last_time_stamp;
         m_maximum_pt_time_stamp = max_t;
@@ -1349,6 +1365,7 @@ class Laser_mapping
         init_pointcloud_registration( pc_reg );
         m_current_frame_index++;
         double time_odom = ros::Time::now().toSec();
+        // double time_odom = m_time_pc_corner_past;//codeyjf
         m_mutex_querypointcloud.unlock();
 
         screen_printf( "****** Before timestamp info = [%.6f, %.6f, %.6f, %.6f ] ****** \r\n", m_minimum_pt_time_stamp, m_maximum_pt_time_stamp, min_t, m_lastest_pc_matching_refresh_time );
@@ -1616,6 +1633,7 @@ class Laser_mapping
         odomAftMapped.header.frame_id = "camera_init";
         odomAftMapped.child_frame_id = "aft_mapped";
         odomAftMapped.header.stamp = ros::Time().fromSec( time_odom );
+        // odomAftMapped.header.stamp = ros::Time().fromSec( m_time_pc_corner_past );
         
         odomAftMapped.pose.pose.orientation.x = m_q_w_curr.x();
         odomAftMapped.pose.pose.orientation.y = m_q_w_curr.y();
@@ -1638,6 +1656,43 @@ class Laser_mapping
         {
             m_laser_after_mapped_path.poses.push_back( pose_aft_mapped );
             m_pub_laser_aft_mapped_path.publish( m_laser_after_mapped_path );
+
+            {
+                // --- [修改后的代码] 使用类成员变量写入文件 ---
+                if (m_tum_pose_file.is_open())
+                {
+                    m_tum_pose_file << std::fixed << std::setprecision(6) 
+                                    <<m_time_pc_corner_past<< " "
+                                    << pose_aft_mapped.pose.position.x << " "
+                                    << pose_aft_mapped.pose.position.y << " "
+                                    << pose_aft_mapped.pose.position.z << " "
+                                    << pose_aft_mapped.pose.orientation.x << " "
+                                    << pose_aft_mapped.pose.orientation.y << " "
+                                    << pose_aft_mapped.pose.orientation.z << " "
+                                    << pose_aft_mapped.pose.orientation.w << std::endl;
+                    // cout << "current time stamp: " << m_time_pc_corner_past << std::endl;
+                }else{
+                    cout << "TUM pose file is not open!" << std::endl;
+                }
+
+                if (m_kitti_pose_file.is_open())
+                {
+                    Eigen::Quaterniond q(pose_aft_mapped.pose.orientation.w, 
+                                        pose_aft_mapped.pose.orientation.x, 
+                                        pose_aft_mapped.pose.orientation.y, 
+                                        pose_aft_mapped.pose.orientation.z);
+                    Eigen::Matrix3d R = q.toRotationMatrix();
+                    
+                    m_kitti_pose_file << std::fixed << std::setprecision(9)
+                                    << R(0, 0) << " " << R(0, 1) << " " << R(0, 2) << " " << pose_aft_mapped.pose.position.x << " "
+                                    << R(1, 0) << " " << R(1, 1) << " " << R(1, 2) << " " << pose_aft_mapped.pose.position.y << " "
+                                    << R(2, 0) << " " << R(2, 1) << " " << R(2, 2) << " " << pose_aft_mapped.pose.position.z << std::endl;
+                    // cout << "Saved kitti pose for frame " << m_current_frame_index << std::endl;
+                }else{
+                    cout << "Kitti pose file is not open!" << std::endl;
+                }
+                // --- [修改结束] ---                
+            }
         }
 
         static tf::TransformBroadcaster br;
@@ -1682,7 +1737,7 @@ class Laser_mapping
         m_service_pub_surround_pts = new std::future<void>( std::async( std::launch::async, &Laser_mapping::service_pub_surround_pts, this ) );
         if ( m_loop_closure_if_enable )
         {
-            m_service_loop_detection = new std::future<void>( std::async( std::launch::async, &Laser_mapping::service_loop_detection, this ) );
+            m_service_loop_detection = new std::future<void>( std::async( std::launch::async, &Laser_mapping::service_loop_detection, this ) );//codeyjf 测试删除，反正也没激活
         }
         timer_all.tic();
 
@@ -1717,27 +1772,29 @@ class Laser_mapping
             if ( first_time_stamp < 0 )
             {
                 first_time_stamp = m_time_pc_corner_past;
+                cout<<"first_time_stamp is: "<<first_time_stamp<<endl;
             }
 
             ( *m_logger_common.get_ostream() ) << "Messgage time stamp = " << m_time_pc_corner_past - first_time_stamp << endl;
 
+
             m_mutex_querypointcloud.lock();
             m_laser_cloud_corner_last->clear();
             pcl::fromROSMsg( *( current_data_pair->m_pc_corner ), *m_laser_cloud_corner_last );
-
+            
             m_laser_cloud_surf_last->clear();
             pcl::fromROSMsg( *( current_data_pair->m_pc_plane ), *m_laser_cloud_surf_last );
-
+            
             m_laser_cloud_full_res->clear();
             pcl::fromROSMsg( *( current_data_pair->m_pc_full ), *m_laser_cloud_full_res );
             m_mutex_querypointcloud.unlock();
-
+            
             delete current_data_pair;
-
+            
             Common_tools::maintain_maximum_thread_pool<std::future<int> *>( m_thread_pool, m_maximum_parallel_thread );
-
+            
             std::future<int> *thd = new std::future<int>( std::async( std::launch::async, &Laser_mapping::process_new_scan, this ) );
-
+    
             *( m_logger_timer.get_ostream() ) << m_timer.toc_string( "Prepare to enter thread" ) << std::endl;
             m_thread_pool.push_back( thd );
 

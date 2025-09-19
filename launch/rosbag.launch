@@ -1,5 +1,5 @@
 <launch>
-    <rosparam command="load" file="$(find loam_livox)/config/performance_precision.yaml" />
+    <rosparam command="load" file="$(find loam_livox)/config/performance_realtime.yaml" />
     <param name="common/pcd_save_dir" type="string" value="$(env HOME)/Loam_livox" />
     <param name="common/log_save_dir" type="string" value="$(env HOME)/Loam_livox" />
     <param name="common/loop_save_dir" type="string" value="$(env HOME)/Loam_livox" />
@@ -11,7 +11,7 @@
     <param name="optimization/max_allow_final_cost" type="double" value="2.0"/>
 
     <node pkg="loam_livox" type="livox_scanRegistration" name="livox_scanRegistration">
-     <remap from="/laser_points_0" to="/livox/lidar" />
+     <remap from="/laser_points_0" to="/livox/lidar2" />
     </node>
 
     <node pkg="loam_livox" type="livox_laserMapping" name="livox_laserMapping" output="screen" />

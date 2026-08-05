@@ -51,4 +51,8 @@ target_link_libraries(livox_laserMapping ${catkin_LIBRARIES} ${PCL_LIBRARIES} ${
 add_executable(read_camera source/read_camera.cpp)
 target_link_libraries(read_camera ${catkin_LIBRARIES} ${PCL_LIBRARIES} ${CERES_LIBRARIES} ${OpenCV_LIBS})
 
+catkin_install_python(PROGRAMS
+  scripts/custommsg_to_pointcloud2.py
+  DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
+)
 

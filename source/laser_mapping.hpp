@@ -579,8 +579,6 @@ class Laser_mapping
 
     Laser_mapping()
     {
-        m_tum_pose_file.open( "/home/yjf/01Project/Compare/LOAM-Livox_ws/tum_poses.txt", std::ios::trunc );
-        m_kitti_pose_file.open( "/home/yjf/01Project/Compare/LOAM-Livox_ws/kitti_poses.txt", std::ios::trunc );
         m_laser_cloud_corner_last = pcl::PointCloud<PointType>::Ptr( new pcl::PointCloud<PointType>() );
         m_laser_cloud_surf_last = pcl::PointCloud<PointType>::Ptr( new pcl::PointCloud<PointType>() );
         m_laser_cloud_surround = pcl::PointCloud<PointType>::Ptr( new pcl::PointCloud<PointType>() );
@@ -594,6 +592,11 @@ class Laser_mapping
         m_laser_cloud_full_res = pcl::PointCloud<PointType>::Ptr( new pcl::PointCloud<PointType>() );
 
         init_parameters( m_ros_node_handle );
+
+        // Open TUM and KITTI pose files in the log save directory
+        Common_tools::create_dir( m_log_save_dir_name );
+        m_tum_pose_file.open( m_log_save_dir_name + "/tum_poses.txt", std::ios::trunc );
+        m_kitti_pose_file.open( m_log_save_dir_name + "/kitti_poses.txt", std::ios::trunc );
 
         //livox_corners
         m_sub_laser_cloud_corner_last = m_ros_node_handle.subscribe<sensor_msgs::PointCloud2>( "/pc2_corners", 10000, &Laser_mapping::laserCloudCornerLastHandler, this );

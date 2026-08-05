@@ -1,8 +1,10 @@
 <launch>
+    <arg name="save_dir" default="$(env PWD)" />
+
     <rosparam command="load" file="$(find loam_livox)/config/performance_realtime.yaml" />
-    <param name="common/pcd_save_dir" type="string" value="$(env HOME)/Loam_livox" />
-    <param name="common/log_save_dir" type="string" value="$(env HOME)/Loam_livox" />
-    <param name="common/loop_save_dir" type="string" value="$(env HOME)/Loam_livox" />
+    <param name="common/pcd_save_dir" type="string" value="$(arg save_dir)" />
+    <param name="common/log_save_dir" type="string" value="$(arg save_dir)" />
+    <param name="common/loop_save_dir" type="string" value="$(arg save_dir)" />
 
     <param name="common/if_verbose_screen_printf" type="int" value="1"/>
 
@@ -10,8 +12,11 @@
     <param name="optimization/max_allow_incre_T" type="double" value="0.3"/>
     <param name="optimization/max_allow_final_cost" type="double" value="2.0"/>
 
+    <!-- CustomMsg -> PointCloud2 converter (bag has livox_ros_driver/CustomMsg, loam needs sensor_msgs/PointCloud2) -->
+    <node pkg="loam_livox" type="custommsg_to_pointcloud2.py" name="livox_custommsg_converter" />
+
     <node pkg="loam_livox" type="livox_scanRegistration" name="livox_scanRegistration">
-     <remap from="/laser_points_0" to="/livox/lidar2" />
+     <remap from="/laser_points_0" to="/livox/lidar_pointcloud" />
     </node>
 
     <node pkg="loam_livox" type="livox_laserMapping" name="livox_laserMapping" output="screen" />

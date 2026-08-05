@@ -218,13 +218,14 @@ class Point_cloud_registration
             surface_rejecetion_num = 0;
 
             ceres::LossFunction *               loss_function = new ceres::HuberLoss( 0.1 );
-            ceres::LocalParameterization *      q_parameterization = new ceres::EigenQuaternionParameterization();
+            ceres::Manifold *      q_parameterization = new ceres::EigenQuaternionManifold();
             ceres::Problem::Options             problem_options;
             ceres::ResidualBlockId              block_id;
             ceres::Problem                      problem( problem_options );
             std::vector<ceres::ResidualBlockId> residual_block_ids;
 
-            problem.AddParameterBlock( m_para_buffer_incremental, 4, q_parameterization );
+            problem.AddParameterBlock( m_para_buffer_incremental, 4 );
+            problem.SetManifold( m_para_buffer_incremental, q_parameterization );
             problem.AddParameterBlock( m_para_buffer_incremental + 4, 3 );
 
             for ( int i = 0; i < laser_corner_pt_num; i++ )
